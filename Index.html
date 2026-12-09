@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="es" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Estudio Diario - Dashboard y 6 Bloques</title>
+    <!-- Tailwind CSS vía CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tipografía Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200">
+
+    <!-- Notificación rápida (Toast) -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none bg-slate-900 dark:bg-slate-800 text-white px-4 py-2.5 rounded-xl shadow-lg border border-slate-700 text-sm font-medium flex items-center gap-2">
+        <span id="toast-icon">✅</span>
+        <span id="toast-msg">Guardado</span>
+    </div>
+
+    <!-- Modal de confirmación para Reset Diario (sin window.confirm) -->
+    <div id="reset-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-sm w-full p-6 shadow-2xl">
+            <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-2">¿Reiniciar día a 0?</h3>
+            <p class="text-sm text-slate-600 dark:text-slate-400 mb-6">
+                Se vaciarán los 6 bloques y todos los tiempos volverán a 0 minutos.
+            </p>
+            <div class="flex justify-end gap-2.5">
+                <button id="modal-cancel" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                    Cancelar
+                </button>
+                <button id="modal-confirm" type="button" class="px-4 py-2 rounded-xl text-sm font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition-colors">
+                    Sí, poner a 0
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- CABECERA SUPERIOR -->
+    <header class="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30">
+        <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white font-extrabold text-sm flex items-center justify-center shadow-sm">
+                    30'
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white leading-none">
+                        Estudio Diario
+                    </h1>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                        6 bloques × 30 min (Máx. 3h)
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button id="btn-reset-day" type="button" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-rose-600 hover:bg-rose-700 active:scale-95 text-white shadow-sm transition-all flex items-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                    </svg>
+                    <span>Reset Diario (0)</span>
+                </button>
+                <button id="btn-theme" type="button" aria-label="Cambiar tema claro/oscuro" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">
+                    <span id="theme-icon">🌙</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- BARRA DE 7 PESTAÑAS (Dashboard + Bloque 1 al 6) -->
+        <nav aria-label="Pestañas de navegación" class="max-w-4xl mx-auto px-4 pb-3 overflow-x-auto">
+            <div id="tabs-bar" class="flex sm:grid sm:grid-cols-7 gap-1.5 min-w-max sm:min-w-0">
+                <!-- Generado dinámicamente por JS -->
+            </div>
+        </nav>
+    </header>
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <main class="flex-1 max-w-4xl w-full mx-auto px-4 py-6">
+        <!-- Vista Dashboard -->
+        <section id="view-dashboard" class="space-y-5">
+            <!-- Resumen Global del Día -->
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+                <div class="flex flex-wrap items-center justify-between gap-4 mb-3">
+                    <div>
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Progreso total de hoy</span>
+                        <div class="flex items-baseline gap-2 mt-0.5">
+                            <span id="dash-total-min" class="text-3xl font-extrabold text-slate-900 dark:text-white">0</span>
+                            <span class="text-sm font-semibold text-slate-400">/ 180 min</span>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Bloques completados</span>
+                        <div class="flex items-baseline justify-end gap-1.5 mt-0.5">
+                            <span id="dash-completed-count" class="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400">0</span>
+                            <span class="text-sm font-semibold text-slate-400">/ 6</span>
+                        </div>
+                    </div>
+                </div>
+                <!-- Barra de progreso global -->
+                <div class="w-full h-3 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                    <div id="dash-progress-bar" class="h-full bg-indigo-600 rounded-full transition-all duration-300" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <!-- Cuadrícula de los 6 Bloques -->
+            <div>
+                <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3 px-1">
+                    Resumen por bloque (pulsa para abrir)
+                </h2>
+                <div id="dash-cards-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5">
+                    <!-- Generado dinámicamente por JS -->
+                </div>
+            </div>
+        </section>
+
+        <!-- Vista de Bloque Individual (1 al 6) -->
+        <section id="view-block" class="hidden max-w-xl mx-auto">
+            <div id="block-card" class="bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-sm transition-all duration-300">
+                <!-- Cabecera de la tarjeta del bloque -->
+                <div class="flex items-center justify-between gap-3 mb-6">
+                    <div>
+                        <span id="block-badge" class="inline-block px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 mb-1.5">
+                            Sin asignar
+                        </span>
+                        <h2 id="block-title" class="text-2xl font-extrabold text-slate-900 dark:text-white">
+                            Bloque 1 de 6
+                        </h2>
+                    </div>
+                    <button id="btn-clear-block" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-500 hover:text-rose-600 bg-slate-100 hover:bg-rose-50 dark:bg-slate-800 dark:text-slate-400 dark:hover:text-rose-400 dark:hover:bg-rose-950/50 transition-colors">
+                        Limpiar bloque
+                    </button>
+                </div>
+
+                <!-- Dos desplegables grandes y cómodos -->
+                <div class="space-y-4 mb-6">
+                    <!-- 1. Elegir Tema -->
+                    <div>
+                        <label for="select-topic" class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                            1. Elegir Tema
+                        </label>
+                        <select id="select-topic" class="w-full px-4 py-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-base font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+                            <!-- Opciones Tema 1..40 + Inglés -->
+                        </select>
+                    </div>
+
+                    <!-- 2. Tiempo estudiado (0 a 30 min) -->
+                    <div>
+                        <label for="select-minutes" class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                            2. Tiempo estudiado (min)
+                        </label>
+                        <select id="select-minutes" class="w-full px-4 py-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-base font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+                            <!-- Opciones 0 min .. 30 min -->
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Resultado grande y claro justo debajo -->
+                <div id="block-result-box" class="rounded-2xl p-5 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-center transition-all duration-300">
+                    <div id="result-main-text" class="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
+                        Tiempo restante: 30 min
+                    </div>
+                    <p id="result-sub-text" class="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 mt-1">
+                        Selecciona un tema y los minutos estudiados
+                    </p>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="max-w-4xl w-full mx-auto px-4 py-4 text-center text-xs text-slate-400 dark:text-slate-500">
+        Guardado automático en el navegador
+    </footer>
+
+    <script>
+        /**
+         * GESTOR DE ESTUDIO DIARIO EN 6 BLOQUES INDEPENDIENTES DE 30 MINUTOS
+         * - 7 pestañas: Dashboard + Bloque 1..6
+         * - Temas: Tema 1 al Tema 40 + Inglés
+         * - Minutos: 0 a 30 min
+         * - Persistencia en localStorage + Reset Diario
+         */
+
+        const STORAGE_KEY = 'estudio_6_bloques_simple_v1';
+        const THEME_KEY = 'estudio_6_bloques_theme_v1';
+        const TOTAL_BLOCKS = 6;
+        const BLOCK_DURATION = 30;
+
+        // Lista de temas: Tema 1..40 + Inglés
+        const TOPICS = [];
+        for (let i = 1; i <= 40; i++) {
+            TOPICS.push({ id: `tema-${i}`, label: `Tema ${i}` });
+        }
+        TOPICS.push({ id: 'ingles', label: 'Inglés' });
+
+        function createDefaultBlocks() {
+            return Array.from({ length: TOTAL_BLOCKS }, (_, idx) => ({
+                number: idx + 1,
+                topicId: '',
+                minutes: 0
+            }));
+        }
+
+        // Estado global
+        let state = {
+            activeTab: 'dashboard', // 'dashboard' | 'block-1' .. 'block-6'
+            blocks: createDefaultBlocks()
+        };
+
+        // Cargar desde localStorage
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return;
+                const parsed = JSON.parse(raw);
+                if (parsed && Array.isArray(parsed.blocks) && parsed.blocks.length === TOTAL_BLOCKS) {
+                    state.blocks = parsed.blocks.map((b, i) => ({
+                        number: i + 1,
+                        topicId: TOPICS.some(t => t.id === b.topicId) ? b.topicId : '',
+                        minutes: typeof b.minutes === 'number' ? Math.max(0, Math.min(BLOCK_DURATION, b.minutes)) : 0
+                    }));
+                }
+            } catch (e) {
+                console.error('Error al cargar datos:', e);
+            }
+        }
+
+        // Guardar en localStorage
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify({ blocks: state.blocks }));
+            } catch (e) {
+                console.error('Error al guardar datos:', e);
+            }
+        }
+
+        function getTopicLabel(topicId) {
+            const found = TOPICS.find(t => t.id === topicId);
+            return found ? found.label : '';
+        }
+
+        // Estado visual de un bloque: 'empty' | 'partial' | 'completed'
+        function getBlockStatus(block) {
+            if (!block.topicId || block.minutes === 0) return 'empty';
+            if (block.minutes === BLOCK_DURATION) return 'completed';
+            return 'partial';
+        }
+
+        // Mostrar toast discreto
+        let toastTimeout;
+        function showToast(message, icon = '✅') {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-msg').textContent = message;
+            document.getElementById('toast-icon').textContent = icon;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 2000);
+        }
+
+        // Poblar los desplegables de Tema y Minutos una sola vez
+        function populateSelects() {
+            const selectTopic = document.getElementById('select-topic');
+            selectTopic.innerHTML = '<option value="">-- Seleccionar tema --</option>';
+            TOPICS.forEach(topic => {
+                const opt = document.createElement('option');
+                opt.value = topic.id;
+                opt.textContent = topic.label;
+                selectTopic.appendChild(opt);
+            });
+
+            const selectMinutes = document.getElementById('select-minutes');
+            selectMinutes.innerHTML = '';
+            for (let m = 0; m <= BLOCK_DURATION; m++) {
+                const opt = document.createElement('option');
+                opt.value = m;
+                opt.textContent = m === 30 ? '30 min (Completado)' : `${m} min`;
+                selectMinutes.appendChild(opt);
+            }
+        }
+
+        // Renderizar las 7 pestañas superiores
+        function renderTabs() {
+            const tabsBar = document.getElementById('tabs-bar');
+            tabsBar.innerHTML = '';
+
+            // 1. Pestaña Dashboard
+            const isDashActive = state.activeTab === 'dashboard';
+            const dashBtn = document.createElement('button');
+            dashBtn.type = 'button';
+            dashBtn.className = `px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-1.5 ${
+                isDashActive
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+            }`;
+            dashBtn.textContent = 'Dashboard';
+            dashBtn.addEventListener('click', () => switchTab('dashboard'));
+            tabsBar.appendChild(dashBtn);
+
+            // 2..7. Pestañas Bloque 1 al Bloque 6
+            state.blocks.forEach((block, idx) => {
+                const tabId = `block-${idx + 1}`;
+                const isActive = state.activeTab === tabId;
+                const status = getBlockStatus(block);
+
+                // Punto indicador de estado: gris (vacío), ámbar (a medias), verde (completado)
+                let dotColor = 'bg-slate-400';
+                if (status === 'partial') dotColor = 'bg-amber-400';
+                if (status === 'completed') dotColor = 'bg-emerald-500';
+
+                let btnStyle = '';
+                if (isActive) {
+                    if (status === 'completed') {
+                        btnStyle = 'bg-emerald-600 text-white shadow-sm';
+                        dotColor = 'bg-white';
+                    } else {
+                        btnStyle = 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-sm';
+                    }
+                } else {
+                    if (status === 'completed') {
+                        btnStyle = 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100';
+                    } else if (status === 'partial') {
+                        btnStyle = 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70 hover:bg-amber-100';
+                    } else {
+                        btnStyle = 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700';
+                    }
+                }
+
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `px-3 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-1.5 ${btnStyle}`;
+                btn.innerHTML = `
+                    <span class="w-2 h-2 rounded-full ${dotColor} shrink-0"></span>
+                    <span>Bloque ${idx + 1}</span>
+                `;
+                btn.addEventListener('click', () => switchTab(tabId));
+                tabsBar.appendChild(btn);
+            });
+        }
+
+        // Renderizar Vista Dashboard
+        function renderDashboard() {
+            const maxTotal = TOTAL_BLOCKS * BLOCK_DURATION; // 180
+            let totalMin = 0;
+            let completedBlocks = 0;
+
+            state.blocks.forEach(b => {
+                if (b.topicId) {
+                    totalMin += b.minutes;
+                    if (b.minutes === BLOCK_DURATION) completedBlocks++;
+                }
+            });
+
+            document.getElementById('dash-total-min').textContent = totalMin;
+            document.getElementById('dash-completed-count').textContent = completedBlocks;
+
+            const pct = Math.round((totalMin / maxTotal) * 100);
+            const bar = document.getElementById('dash-progress-bar');
+            bar.style.width = `${pct}%`;
+            bar.className = `h-full rounded-full transition-all duration-300 ${
+                completedBlocks === TOTAL_BLOCKS ? 'bg-emerald-500' : 'bg-indigo-600'
+            }`;
+
+            // Tarjetas de los 6 bloques
+            const grid = document.getElementById('dash-cards-grid');
+            grid.innerHTML = '';
+
+            state.blocks.forEach((block, idx) => {
+                const status = getBlockStatus(block);
+                const remaining = BLOCK_DURATION - block.minutes;
+                const topicName = getTopicLabel(block.topicId);
+
+                const card = document.createElement('button');
+                card.type = 'button';
+
+                if (status === 'completed') {
+                    // Tarjeta VERDE cuando está completado (30 min)
+                    card.className = 'text-left p-5 rounded-2xl bg-emerald-600 text-white shadow-sm hover:bg-emerald-700 active:scale-[0.99] transition-all flex flex-col justify-between min-h-[132px]';
+                    card.innerHTML = `
+                        <div class="flex items-center justify-between w-full mb-2">
+                            <span class="text-xs font-extrabold uppercase tracking-wider text-emerald-100">Bloque ${block.number}</span>
+                            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white/20 text-white">Completado ✓</span>
+                        </div>
+                        <div>
+                            <div class="text-lg font-extrabold leading-tight">${topicName}</div>
+                            <div class="text-xs font-semibold text-emerald-100 mt-1">30 / 30 min</div>
+                        </div>
+                    `;
+                } else if (status === 'partial') {
+                    // Tarjeta ÁMBAR cuando está a medias (1-29 min)
+                    card.className = 'text-left p-5 rounded-2xl bg-white dark:bg-slate-900 border-2 border-amber-300 dark:border-amber-700/80 shadow-sm hover:border-amber-400 active:scale-[0.99] transition-all flex flex-col justify-between min-h-[132px]';
+                    card.innerHTML = `
+                        <div class="flex items-center justify-between w-full mb-2">
+                            <span class="text-xs font-extrabold uppercase tracking-wider text-slate-400">Bloque ${block.number}</span>
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300">
+                                Faltan ${remaining} min
+                            </span>
+                        </div>
+                        <div>
+                            <div class="text-lg font-extrabold text-slate-900 dark:text-white leading-tight">${topicName}</div>
+                            <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1">
+                                Estudiados: ${block.minutes} / 30 min
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    // Tarjeta NEUTRA cuando está libre (0 min o sin tema)
+                    card.className = 'text-left p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm hover:border-indigo-300 dark:hover:border-indigo-700 active:scale-[0.99] transition-all flex flex-col justify-between min-h-[132px]';
+                    card.innerHTML = `
+                        <div class="flex items-center justify-between w-full mb-2">
+                            <span class="text-xs font-extrabold uppercase tracking-wider text-slate-400">Bloque ${block.number}</span>
+                            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">Libre</span>
+                        </div>
+                        <div>
+                            <div class="text-base font-bold text-slate-400 dark:text-slate-500">Sin asignar</div>
+                            <div class="text-xs text-slate-400 mt-1">0 / 30 min</div>
+                        </div>
+                    `;
+                }
+
+                card.addEventListener('click', () => switchTab(`block-${idx + 1}`));
+                grid.appendChild(card);
+            });
+        }
+
+        // Renderizar Vista Individual de un Bloque (1..6)
+        function renderBlockView(blockIndex) {
+            const block = state.blocks[blockIndex];
+            const status = getBlockStatus(block);
+            const remaining = BLOCK_DURATION - block.minutes;
+            const topicName = getTopicLabel(block.topicId);
+
+            document.getElementById('block-title').textContent = `Bloque ${block.number} de ${TOTAL_BLOCKS}`;
+            document.getElementById('select-topic').value = block.topicId;
+            document.getElementById('select-minutes').value = String(block.minutes);
+
+            const card = document.getElementById('block-card');
+            const badge = document.getElementById('block-badge');
+            const resultBox = document.getElementById('block-result-box');
+            const mainText = document.getElementById('result-main-text');
+            const subText = document.getElementById('result-sub-text');
+
+            if (status === 'completed') {
+                // Estilo VERDE completado
+                card.className = 'bg-emerald-50/90 dark:bg-emerald-950/40 border-2 border-emerald-500 rounded-3xl p-6 sm:p-8 shadow-md transition-all duration-300';
+                badge.className = 'inline-block px-3 py-1 rounded-lg text-xs font-extrabold bg-emerald-600 text-white mb-1.5';
+                badge.textContent = '✓ Completado';
+
+                resultBox.className = 'rounded-2xl p-5 bg-emerald-600 text-white shadow-sm text-center transition-all duration-300';
+                mainText.className = 'text-2xl sm:text-3xl font-extrabold text-white';
+                mainText.textContent = '¡Bloque completado! (30/30 min)';
+                subText.className = 'text-xs sm:text-sm font-semibold text-emerald-100 mt-1';
+                subText.textContent = `${topicName} • Tiempo restante: 0 min`;
+            } else if (status === 'partial') {
+                // Estilo ÁMBAR en curso
+                card.className = 'bg-white dark:bg-slate-900 border-2 border-amber-400 dark:border-amber-600 rounded-3xl p-6 sm:p-8 shadow-sm transition-all duration-300';
+                badge.className = 'inline-block px-3 py-1 rounded-lg text-xs font-bold bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 mb-1.5';
+                badge.textContent = 'En curso';
+
+                resultBox.className = 'rounded-2xl p-5 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 text-center transition-all duration-300';
+                mainText.className = 'text-2xl sm:text-3xl font-extrabold text-amber-800 dark:text-amber-300';
+                mainText.textContent = `Tiempo restante: ${remaining} min`;
+                subText.className = 'text-xs sm:text-sm font-medium text-amber-700/80 dark:text-amber-400/80 mt-1';
+                subText.textContent = `${topicName} • Llevas ${block.minutes} de 30 min`;
+            } else {
+                // Estilo NEUTRO inicial
+                card.className = 'bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-sm transition-all duration-300';
+                badge.className = 'inline-block px-3 py-1 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 mb-1.5';
+                badge.textContent = block.topicId ? 'Listo para empezar' : 'Sin asignar';
+
+                resultBox.className = 'rounded-2xl p-5 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-center transition-all duration-300';
+                mainText.className = 'text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white';
+                mainText.textContent = 'Tiempo restante: 30 min';
+                subText.className = 'text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 mt-1';
+                subText.textContent = block.topicId
+                    ? `${topicName} • Selecciona los minutos estudiados`
+                    : 'Selecciona un tema y los minutos estudiados';
+            }
+        }
+
+        // Cambiar entre pestañas
+        function switchTab(tabId) {
+            state.activeTab = tabId;
+            renderAll();
+        }
+
+        // Renderizado completo
+        function renderAll() {
+            renderTabs();
+            const dashView = document.getElementById('view-dashboard');
+            const blockView = document.getElementById('view-block');
+
+            if (state.activeTab === 'dashboard') {
+                dashView.classList.remove('hidden');
+                blockView.classList.add('hidden');
+                renderDashboard();
+            } else {
+                dashView.classList.add('hidden');
+                blockView.classList.remove('hidden');
+                const idx = parseInt(state.activeTab.replace('block-', ''), 10) - 1;
+                renderBlockView(idx);
+            }
+        }
+
+        // Modo claro / oscuro
+        function initTheme() {
+            const saved = localStorage.getItem(THEME_KEY);
+            const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+            setTheme(saved ? saved === 'dark' : prefersDark);
+        }
+
+        function setTheme(isDark) {
+            const html = document.documentElement;
+            const icon = document.getElementById('theme-icon');
+            if (isDark) {
+                html.classList.add('dark');
+                icon.textContent = '☀️';
+                localStorage.setItem(THEME_KEY, 'dark');
+            } else {
+                html.classList.remove('dark');
+                icon.textContent = '🌙';
+                localStorage.setItem(THEME_KEY, 'light');
+            }
+        }
+
+        // Inicialización
+        document.addEventListener('DOMContentLoaded', () => {
+            initTheme();
+            populateSelects();
+            loadState();
+            renderAll();
+
+            // Evento desplegable: Elegir Tema
+            document.getElementById('select-topic').addEventListener('change', (e) => {
+                if (!state.activeTab.startsWith('block-')) return;
+                const idx = parseInt(state.activeTab.replace('block-', ''), 10) - 1;
+                state.blocks[idx].topicId = e.target.value;
+                if (!e.target.value) {
+                    state.blocks[idx].minutes = 0;
+                }
+                saveState();
+                renderAll();
+            });
+
+            // Evento desplegable: Tiempo estudiado (0..30 min)
+            document.getElementById('select-minutes').addEventListener('change', (e) => {
+                if (!state.activeTab.startsWith('block-')) return;
+                const idx = parseInt(state.activeTab.replace('block-', ''), 10) - 1;
+                state.blocks[idx].minutes = parseInt(e.target.value, 10);
+                saveState();
+                renderAll();
+            });
+
+            // Botón Limpiar este bloque
+            document.getElementById('btn-clear-block').addEventListener('click', () => {
+                if (!state.activeTab.startsWith('block-')) return;
+                const idx = parseInt(state.activeTab.replace('block-', ''), 10) - 1;
+                state.blocks[idx].topicId = '';
+                state.blocks[idx].minutes = 0;
+                saveState();
+                renderAll();
+                showToast(`Bloque ${idx + 1} puesto a 0`, '🧹');
+            });
+
+            // Modal Reset Diario (0)
+            const modal = document.getElementById('reset-modal');
+            document.getElementById('btn-reset-day').addEventListener('click', () => {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            });
+
+            document.getElementById('modal-cancel').addEventListener('click', () => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            });
+
+            document.getElementById('modal-confirm').addEventListener('click', () => {
+                state.blocks = createDefaultBlocks();
+                saveState();
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                renderAll();
+                showToast('Todos los bloques reiniciados a 0', '🔄');
+            });
+
+            // Toggle tema claro/oscuro
+            document.getElementById('btn-theme').addEventListener('click', () => {
+                setTheme(!document.documentElement.classList.contains('dark'));
+            });
+        });
+    </script>
+</body>
+</html>
